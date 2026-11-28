@@ -5,9 +5,11 @@
 #include <State/Widgets/AddressFragmentLineEdit.hpp>
 
 #include <Gfx/Widgets/CameraPreviewWidget.hpp>
+#include <Audio/BridgeSettings.hpp>
 
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QSpinBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
@@ -186,6 +188,14 @@ InputSettingsWidget::InputSettingsWidget(QWidget* parent)
          "with the 16-bit receive format."));
   m_layout->addRow(tr("Deinterlace"), m_deinterlace);
 
+  m_audioChannels = new QSpinBox{this};
+  m_audioChannels->setRange(0, 64);
+  m_audioChannels->setValue(2);
+  m_layout->addRow(tr("Audio channels"), m_audioChannels);
+
+  m_audioBuffering = new Audio::BridgeSettingsWidget{this};
+  m_layout->addRow(tr("Audio buffering"), m_audioBuffering);
+
   m_preview = new Gfx::CameraPreviewWidget{this};
   m_preview->setFixedSize(320, 180);
   m_layout->addRow(tr("Preview"), m_preview);
@@ -327,6 +337,8 @@ Device::DeviceSettings InputSettingsWidget::getSettings() const
   specif.colorSpace = m_colorSpace->currentText();
   specif.receiveFormat = m_receiveFormat->currentText();
   specif.deinterlace = m_deinterlace->currentText();
+  specif.audioChannels = QString::number(m_audioChannels->value());
+  specif.audioBuffering = m_audioBuffering->settings().toString();
   set.deviceSpecificSettings = QVariant::fromValue(specif);
   return set;
 }
@@ -350,6 +362,8 @@ void InputSettingsWidget::setSettings(const Device::DeviceSettings& settings)
       Ndi::receiveFormatName(Ndi::receiveFormatFromName(set.receiveFormat)));
   m_deinterlace->setCurrentText(
       Ndi::deinterlaceName(Ndi::deinterlaceFromName(set.deinterlace)));
+  m_audioChannels->setValue(Ndi::audioChannelsFromString(set.audioChannels));
+  m_audioBuffering->setSettings(Audio::BridgeSettings::fromString(set.audioBuffering));
 }
 
 QVariant InputFactory::makeProtocolSpecificSettings(const VisitorVariant& visitor) const
@@ -372,6 +386,8 @@ void DataStreamReader::read(const Ndi::InputSettings& n)
   m_stream << n.colorSpace;
   m_stream << n.receiveFormat;
   m_stream << n.deinterlace;
+  m_stream << n.audioChannels;
+  m_stream << n.audioBuffering;
 }
 
 template <>
@@ -383,6 +399,8 @@ void DataStreamWriter::write(Ndi::InputSettings& n)
   m_stream >> n.colorSpace;
   m_stream >> n.receiveFormat;
   m_stream >> n.deinterlace;
+  m_stream >> n.audioChannels;
+  m_stream >> n.audioBuffering;
 }
 
 template <>
@@ -392,6 +410,8 @@ void JSONReader::read(const Ndi::InputSettings& n)
   obj["ColorSpace"] = n.colorSpace;
   obj["ReceiveFormat"] = n.receiveFormat;
   obj["Deinterlace"] = n.deinterlace;
+  obj["AudioChannels"] = n.audioChannels;
+  obj["AudioBuffering"] = n.audioBuffering;
 }
 
 template <>
@@ -412,4 +432,8 @@ void JSONWriter::write(Ndi::InputSettings& n)
     n.deinterlace = di->toString();
   else
     n.deinterlace = Ndi::deinterlaceName(Video::Deinterlace::Weave);
+  if(auto ac = obj.tryGet("AudioChannels"); ac && ac->isString())
+    n.audioChannels = ac->toString();
+  if(auto ab = obj.tryGet("AudioBuffering"); ab && ab->isString())
+    n.audioBuffering = ab->toString();
 }

@@ -8,6 +8,7 @@
 
 namespace Ndi
 {
+class TimecodeEndpoint;
 class OutputDevice final : public Gfx::GfxOutputDevice
 {
   W_OBJECT(OutputDevice)
@@ -15,6 +16,9 @@ public:
   OutputDevice(
       const Device::DeviceSettings& settings, const score::DocumentContext& ctx);
   ~OutputDevice();
+
+  //! Null while not connected
+  std::shared_ptr<TimecodeEndpoint> timecode() const noexcept;
 
 private:
   void disconnect() override;

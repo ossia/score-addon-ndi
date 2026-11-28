@@ -38,6 +38,10 @@ public:
 
     this->m_layout->addRow(tr("Format"), m_format);
 
+    m_audioChannels = new QSpinBox{this};
+    m_audioChannels->setRange(0, 64);
+    this->m_layout->addRow(tr("Audio channels"), m_audioChannels);
+
     setSettings(OutputFactory{}.defaultSettings());
   }
 
@@ -59,6 +63,7 @@ public:
     // a device saved before this field existed must still open.
     m_colorSpace->setCurrentText(
         Ndi::colorSpaceSettingName(Ndi::colorSpaceSettingFromName(set.colorSpace)));
+    m_audioChannels->setValue(Ndi::outputAudioChannels(set.audioChannels));
   }
   Device::DeviceSettings getSettings() const override
   {
@@ -72,7 +77,8 @@ public:
         .height = base_s.height,
         .rate = base_s.rate,
         .format = m_format->currentText(),
-        .colorSpace = m_colorSpace->currentText()};
+        .colorSpace = m_colorSpace->currentText(),
+        .audioChannels = QString::number(m_audioChannels->value())};
 
     set.deviceSpecificSettings = QVariant::fromValue(std::move(specif));
     return set;
@@ -80,6 +86,7 @@ public:
 
   QComboBox* m_format{};
   QComboBox* m_colorSpace{};
+  QSpinBox* m_audioChannels{};
 };
 
 Device::ProtocolSettingsWidget* OutputFactory::makeSettingsWidget()
@@ -141,6 +148,7 @@ void DataStreamReader::read(const Ndi::OutputSettings& n)
   m_stream << n.path << n.width << n.height << n.rate;
   m_stream << n.format;
   m_stream << n.colorSpace;
+  m_stream << n.audioChannels;
 }
 
 template <>
@@ -151,6 +159,7 @@ void DataStreamWriter::write(Ndi::OutputSettings& n)
   // A stream written before this field existed ends here; QDataStream sets the
   // status and leaves the string empty, which resolves to the default.
   m_stream >> n.colorSpace;
+  m_stream >> n.audioChannels;
 }
 template <>
 void JSONReader::read(const Ndi::OutputSettings& n)
@@ -161,6 +170,7 @@ void JSONReader::read(const Ndi::OutputSettings& n)
   obj["Rate"] = n.rate;
   obj["Format"] = n.format;
   obj["ColorSpace"] = n.colorSpace;
+  obj["AudioChannels"] = n.audioChannels;
 }
 
 template <>
@@ -180,4 +190,6 @@ void JSONWriter::write(Ndi::OutputSettings& n)
     n.colorSpace = cs->toString();
   else
     n.colorSpace = Ndi::colorSpaceSettingName(Ndi::ColorSpaceSetting::Rec709);
+  if(auto ac = obj.tryGet("AudioChannels"); ac && ac->isString())
+    n.audioChannels = ac->toString();
 }

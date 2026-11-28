@@ -23,6 +23,11 @@
 #include <score/serialization/MimeVisitor.hpp>
 
 #include <ossia/detail/flicks.hpp>
+#include <ossia/audio/bridged_audio_parameter.hpp>
+
+#include <Audio/AudioTick.hpp>
+#include <Audio/BridgeSettings.hpp>
+#include <Audio/EngineFormat.hpp>
 
 #include <ossia-qt/name_utils.hpp>
 
@@ -283,13 +288,31 @@ void InputStream::buffer_thread() noexcept
   }
 }
 
+void InputStream::setAudio(
+    int channels, double engine_rate, int engine_max_block,
+    const ossia::audio_bridge_config& conf)
+{
+  if(channels <= 0)
+  {
+    m_audio.reset();
+    return;
+  }
+  auto bridge = std::make_shared<ossia::audio_bridge>();
+  bridge->prepare(channels, 48000., engine_rate, 8192, engine_max_block, conf);
+  m_audio = std::move(bridge);
+}
+
 AVFrame* InputStream::read_frame_impl() noexcept
 {
   NDIlib_video_frame_v2_t ndi_frame;
   ndi_frame.p_metadata = nullptr;
-  switch(m_receiver.capture(&ndi_frame, nullptr, nullptr, 1000))
+  NDIlib_audio_frame_v3_t audio_frame{};
+  switch(m_receiver.capture(&ndi_frame, m_audio ? &audio_frame : nullptr, nullptr, 1000))
   {
     case NDIlib_frame_type_video: {
+      m_timecode->received(
+          ndi_frame.timecode, ndi_frame.frame_rate_N, ndi_frame.frame_rate_D,
+          ossia::sync::host_now_ns());
       // One table decides what is decodable: Ndi::receiveLayout. There used
       // to be a second here, and they had drifted -- this one dropped YV12,
       // UYVA and PA16 outright and named a different pixel format for P216.
@@ -351,8 +374,23 @@ AVFrame* InputStream::read_frame_impl() noexcept
       }
     }
 
-    case NDIlib_frame_type_audio:
+    case NDIlib_frame_type_audio: {
+      if(audio_frame.FourCC == NDIlib_FourCC_audio_type_FLTP
+         && audio_frame.no_channels > 0 && audio_frame.no_samples > 0)
+      {
+        const int nch = std::min(audio_frame.no_channels, ossia::audio_ring::max_channels);
+        const float* planes[ossia::audio_ring::max_channels];
+        for(int c = 0; c < nch; c++)
+          planes[c] = reinterpret_cast<const float*>(
+              audio_frame.p_data + std::size_t(c) * audio_frame.channel_stride_in_bytes);
+        m_audio->set_writer_rate(audio_frame.sample_rate);
+        m_audio->write(
+            std::span<const float* const>(planes, nch), audio_frame.no_samples,
+            audio_frame.timestamp);
+      }
+      m_receiver.free_audio(&audio_frame);
       break;
+    }
     case NDIlib_frame_type_metadata:
       break;
     case NDIlib_frame_type_error:
@@ -365,6 +403,33 @@ AVFrame* InputStream::read_frame_impl() noexcept
       break;
   }
   return nullptr;
+}
+
+namespace
+{
+class input_protocol final : public Gfx::video_texture_input_protocol
+{
+public:
+  using video_texture_input_protocol::video_texture_input_protocol;
+  ossia::bridged_audio_input_parameter* audio{};
+
+  void pre_tick(std::size_t frames) override
+  {
+    if(audio)
+    {
+      audio->bridge().set_reader_rate(
+          Audio::execution_sample_rate.load(std::memory_order_relaxed));
+      audio->pre_tick(frames);
+    }
+  }
+};
+}
+
+InputDevice::InputDevice(
+    const Device::DeviceSettings& settings, const score::DocumentContext& ctx)
+    : GfxInputDevice{settings, ctx}
+{
+  m_capas.nodeKinds |= Device::NodeKind::AudioIn;
 }
 
 InputDevice::~InputDevice() { }
@@ -485,6 +550,8 @@ void InputDevice::createPtz()
 
 void InputDevice::disconnect()
 {
+  if(m_protocol)
+    static_cast<input_protocol*>(m_protocol)->audio = nullptr;
   m_stream.reset();
   GfxInputDevice::disconnect();
 
@@ -527,12 +594,25 @@ bool InputDevice::reconnect()
       m_stream->m_colorSetting = Ndi::colorSpaceSettingFromName(set.colorSpace);
       m_stream->m_receiveFormat = Ndi::receiveFormatFromName(set.receiveFormat);
       m_stream->m_deinterlace = Ndi::deinterlaceFromName(set.deinterlace);
+      const auto fmt = Audio::engineFormat(m_ctx.app);
+      m_stream->setAudio(
+          Ndi::audioChannelsFromString(set.audioChannels), fmt.rate, fmt.max_block,
+          Audio::BridgeSettings::fromString(set.audioBuffering).config());
       m_stream->load(source.toStdString());
 
-      m_protocol = new Gfx::video_texture_input_protocol{m_stream, plug->exec};
+      auto proto = new input_protocol{m_stream, plug->exec};
+      m_protocol = proto;
       m_dev = std::make_unique<Gfx::video_texture_input_device>(
           std::unique_ptr<ossia::net::protocol_base>(m_protocol),
           this->settings().name.toStdString());
+      if(auto& bridge = m_stream->audioBridge())
+      {
+        auto& node = ossia::net::create_node(m_dev->get_root_node(), "/audio");
+        auto param = std::make_unique<ossia::bridged_audio_input_parameter>(
+            node, bridge, fmt.max_block);
+        proto->audio = param.get();
+        node.set_parameter(std::move(param));
+      }
       if(m_stream->receiver().has_ptz())
         createPtz();
       else
@@ -552,5 +632,9 @@ bool InputDevice::reconnect()
   }
 
   return connected();
+}
+std::shared_ptr<TimecodeEndpoint> InputDevice::timecode() const noexcept
+{
+  return m_stream ? m_stream->timecode() : nullptr;
 }
 }
