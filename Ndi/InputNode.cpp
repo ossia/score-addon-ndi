@@ -597,7 +597,7 @@ bool InputDevice::reconnect()
       const auto fmt = Audio::engineFormat(m_ctx.app);
       m_stream->setAudio(
           Ndi::audioChannelsFromString(set.audioChannels), fmt.rate, fmt.max_block,
-          Audio::BridgeSettings::fromString(set.audioBuffering).config());
+          set.audioBuffering.config());
       m_stream->load(source.toStdString());
 
       auto proto = new input_protocol{m_stream, plug->exec};

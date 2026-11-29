@@ -338,7 +338,7 @@ Device::DeviceSettings InputSettingsWidget::getSettings() const
   specif.receiveFormat = m_receiveFormat->currentText();
   specif.deinterlace = m_deinterlace->currentText();
   specif.audioChannels = QString::number(m_audioChannels->value());
-  specif.audioBuffering = m_audioBuffering->settings().toString();
+  specif.audioBuffering = m_audioBuffering->settings();
   set.deviceSpecificSettings = QVariant::fromValue(specif);
   return set;
 }
@@ -363,7 +363,7 @@ void InputSettingsWidget::setSettings(const Device::DeviceSettings& settings)
   m_deinterlace->setCurrentText(
       Ndi::deinterlaceName(Ndi::deinterlaceFromName(set.deinterlace)));
   m_audioChannels->setValue(Ndi::audioChannelsFromString(set.audioChannels));
-  m_audioBuffering->setSettings(Audio::BridgeSettings::fromString(set.audioBuffering));
+  m_audioBuffering->setSettings(set.audioBuffering);
 }
 
 QVariant InputFactory::makeProtocolSpecificSettings(const VisitorVariant& visitor) const
@@ -387,7 +387,7 @@ void DataStreamReader::read(const Ndi::InputSettings& n)
   m_stream << n.receiveFormat;
   m_stream << n.deinterlace;
   m_stream << n.audioChannels;
-  m_stream << n.audioBuffering;
+  readFrom(n.audioBuffering);
 }
 
 template <>
@@ -400,7 +400,7 @@ void DataStreamWriter::write(Ndi::InputSettings& n)
   m_stream >> n.receiveFormat;
   m_stream >> n.deinterlace;
   m_stream >> n.audioChannels;
-  m_stream >> n.audioBuffering;
+  writeTo(n.audioBuffering);
 }
 
 template <>
@@ -411,7 +411,7 @@ void JSONReader::read(const Ndi::InputSettings& n)
   obj["ReceiveFormat"] = n.receiveFormat;
   obj["Deinterlace"] = n.deinterlace;
   obj["AudioChannels"] = n.audioChannels;
-  obj["AudioBuffering"] = n.audioBuffering;
+  obj["Buffering"] = n.audioBuffering;
 }
 
 template <>
@@ -434,6 +434,6 @@ void JSONWriter::write(Ndi::InputSettings& n)
     n.deinterlace = Ndi::deinterlaceName(Video::Deinterlace::Weave);
   if(auto ac = obj.tryGet("AudioChannels"); ac && ac->isString())
     n.audioChannels = ac->toString();
-  if(auto ab = obj.tryGet("AudioBuffering"); ab && ab->isString())
-    n.audioBuffering = ab->toString();
+  if(auto ab = obj.tryGet("Buffering"))
+    n.audioBuffering <<= *ab;
 }
