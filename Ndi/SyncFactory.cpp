@@ -64,7 +64,7 @@ std::shared_ptr<ossia::sync::endpoint>
 SyncFactory::make(Device::DeviceInterface& dev, const Device::SyncEndpointSettings& s) const
 {
   if(auto in = dynamic_cast<InputDevice*>(&dev))
-    return in->timecode();
+    return in->listenTimecode();
   if(auto out = dynamic_cast<OutputDevice*>(&dev))
   {
     auto tc = out->timecode();

@@ -4,6 +4,8 @@
 #include <score_addon_ndi_export.h>
 
 #include <atomic>
+#include <functional>
+#include <utility>
 #include <cstdint>
 
 namespace Ndi
@@ -28,6 +30,12 @@ public:
   int64_t timecodeToSend(int64_t host_ns) const noexcept;
 
   void setOffset(double seconds) noexcept { m_offset.store(seconds); }
+  void onDetach(std::function<void()> f) noexcept { m_detach = std::move(f); }
+  void detach() noexcept override
+  {
+    if(auto f = std::exchange(m_detach, {}))
+      f();
+  }
 
   void send(
       const ossia::sync::tick_info& tick, const ossia::sync::timeline_state& before,
@@ -37,6 +45,7 @@ public:
       const ossia::sync::timeline_state& at) noexcept override;
 
 private:
+  std::function<void()> m_detach;
   void lead(const ossia::sync::tick_info& tick, const ossia::sync::timeline_state& s) noexcept;
 
   // Receive thread

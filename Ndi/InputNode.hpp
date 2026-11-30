@@ -25,6 +25,8 @@ public:
 
   //! Null while not connected
   std::shared_ptr<TimecodeEndpoint> timecode() const noexcept;
+  //! The timecode, received for as long as the endpoint is attached
+  std::shared_ptr<TimecodeEndpoint> listenTimecode() noexcept;
 
 private:
   void createPtz();

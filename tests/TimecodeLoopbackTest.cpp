@@ -61,6 +61,10 @@ int main(int argc, char** argv)
   in.start();
   auto rx = in.timecode();
 
+  Ndi::InputStream idle{ndi};
+  idle.load(self->p_ndi_name);
+  idle.listen(true);
+
   // The output side: a timeline at 3600 s, plus an offset of 10 s, leads it
   Ndi::TimecodeEndpoint tx;
   tx.setOffset(10.);
@@ -107,6 +111,10 @@ int main(int argc, char** argv)
   const double heard = s.position_at(host_now_ns());
   // Through the network: well within a frame
   check(std::abs(heard - expected) < 0.05, "it is where the timeline is", heard - expected);
+  check(
+      idle.timecode()->source().running,
+      "an input whose timecode is listened to receives with nothing executing", 0);
+  idle.listen(false);
 
   // Stopped: the output lets the SDK make the timecode up
   timeline_state stopped;

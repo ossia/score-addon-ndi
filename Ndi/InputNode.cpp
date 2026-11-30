@@ -187,7 +187,7 @@ InputStream::InputStream(const Ndi::Loader& ndi) noexcept
 
 InputStream::~InputStream() noexcept
 {
-  stop();
+  halt();
 }
 
 bool InputStream::load(const std::string& inputDevice) noexcept
@@ -233,6 +233,35 @@ bool InputStream::load(const std::string& inputDevice) noexcept
 
 bool InputStream::start() noexcept
 {
+  std::lock_guard l{m_control};
+  m_executing = true;
+  return run();
+}
+
+void InputStream::stop() noexcept
+{
+  std::lock_guard l{m_control};
+  m_executing = false;
+  if(m_listeners == 0)
+    halt();
+}
+
+void InputStream::listen(bool on) noexcept
+{
+  std::lock_guard l{m_control};
+  if(on)
+  {
+    if(m_listeners++ == 0)
+      run();
+  }
+  else if(m_listeners > 0 && --m_listeners == 0 && !m_executing)
+  {
+    halt();
+  }
+}
+
+bool InputStream::run() noexcept
+{
   if(m_running)
     return false;
 
@@ -242,7 +271,7 @@ bool InputStream::start() noexcept
   return true;
 }
 
-void InputStream::stop() noexcept
+void InputStream::halt() noexcept
 {
   // Stop the running status
   m_running.store(false, std::memory_order_release);
@@ -636,5 +665,18 @@ bool InputDevice::reconnect()
 std::shared_ptr<TimecodeEndpoint> InputDevice::timecode() const noexcept
 {
   return m_stream ? m_stream->timecode() : nullptr;
+}
+
+std::shared_ptr<TimecodeEndpoint> InputDevice::listenTimecode() noexcept
+{
+  if(!m_stream)
+    return nullptr;
+  m_stream->listen(true);
+  auto tc = m_stream->timecode();
+  tc->onDetach([stream = std::weak_ptr<InputStream>{m_stream}] {
+    if(auto s = stream.lock())
+      s->listen(false);
+  });
+  return tc;
 }
 }

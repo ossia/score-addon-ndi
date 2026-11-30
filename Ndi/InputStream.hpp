@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -34,6 +35,9 @@ public:
 
   bool start() noexcept override;
   void stop() noexcept override;
+
+  //! While something listens, frames are received even when nothing executes
+  void listen(bool on) noexcept;
 
   AVFrame* dequeue_frame() noexcept override;
   void release_frame(AVFrame* frame) noexcept override;
@@ -60,11 +64,16 @@ public:
 private:
   void timerEvent(QTimerEvent* t) override;
   void buffer_thread() noexcept;
+  bool run() noexcept;
+  void halt() noexcept;
   AVFrame* read_frame_impl() noexcept;
   std::thread m_thread;
   Video::FrameQueue m_frames;
 
   std::atomic_bool m_running{};
+  std::mutex m_control;
+  int m_listeners{};
+  bool m_executing{};
   std::shared_ptr<ossia::audio_bridge> m_audio;
   std::shared_ptr<Ndi::TimecodeEndpoint> m_timecode{std::make_shared<Ndi::TimecodeEndpoint>()};
 
