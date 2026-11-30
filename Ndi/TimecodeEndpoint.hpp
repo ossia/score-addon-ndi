@@ -15,7 +15,8 @@ namespace Ndi
  *
  * An input publishes the timecode of the video frames it receives, as a time
  * of day. An output stamps the frames it sends with where the timeline that
- * leads it is, and lets the SDK make one up otherwise.
+ * leads it is, still while it is stopped, and lets the SDK make one up while
+ * no timeline has led it.
  */
 class SCORE_ADDON_NDI_EXPORT TimecodeEndpoint final : public ossia::sync::endpoint
 {
@@ -54,6 +55,7 @@ private:
 
   // Audio thread to render thread
   std::atomic<bool> m_leading{};
+  std::atomic<bool> m_led{};
   std::atomic<double> m_seconds{};
   std::atomic<int64_t> m_host_ns{};
   std::atomic<double> m_offset{};

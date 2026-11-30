@@ -59,11 +59,12 @@ void TimecodeEndpoint::received(
 
 int64_t TimecodeEndpoint::timecodeToSend(int64_t host_ns) const noexcept
 {
-  if(!m_leading.load(std::memory_order_acquire))
+  if(!m_led.load(std::memory_order_acquire))
     return synthesize;
-  const double seconds = m_seconds.load(std::memory_order_relaxed)
-                         + double(host_ns - m_host_ns.load(std::memory_order_relaxed)) * 1e-9
-                         + m_offset.load(std::memory_order_relaxed);
+  double seconds
+      = m_seconds.load(std::memory_order_relaxed) + m_offset.load(std::memory_order_relaxed);
+  if(m_leading.load(std::memory_order_relaxed))
+    seconds += double(host_ns - m_host_ns.load(std::memory_order_relaxed)) * 1e-9;
   return std::llround(std::max(seconds, 0.) * units_per_second);
 }
 
@@ -75,7 +76,8 @@ void TimecodeEndpoint::lead(
       = tick.host_ns + (tick.rate > 0. ? int64_t(tick.frames / tick.rate * 1e9) : 0);
   m_seconds.store(s.seconds, std::memory_order_relaxed);
   m_host_ns.store(end, std::memory_order_relaxed);
-  m_leading.store(s.running, std::memory_order_release);
+  m_leading.store(s.running, std::memory_order_relaxed);
+  m_led.store(true, std::memory_order_release);
 }
 
 void TimecodeEndpoint::send(

@@ -116,13 +116,37 @@ int main(int argc, char** argv)
       "an input whose timecode is listened to receives with nothing executing", 0);
   idle.listen(false);
 
-  // Stopped: the output lets the SDK make the timecode up
+  check(
+      Ndi::TimecodeEndpoint{}.timecodeToSend(host_now_ns())
+          == Ndi::TimecodeEndpoint::synthesize,
+      "an output no timeline leads lets the SDK make its timecode up", 0);
+
   timeline_state stopped;
   stopped.seconds = 3604.;
   lead_tick(tx, lead, stopped, tick_info{host_now_ns(), 0, 48000.}, 1.);
+  for(int i = 0; i < fps; i++)
+  {
+    NDIlib_video_frame_v2_t f{};
+    f.xres = w;
+    f.yres = h;
+    f.FourCC = NDIlib_FourCC_type_UYVY;
+    f.frame_rate_N = fps;
+    f.frame_rate_D = 1;
+    f.picture_aspect_ratio = float(w) / h;
+    f.frame_format_type = NDIlib_frame_format_type_progressive;
+    f.p_data = uyvy.data();
+    f.line_stride_in_bytes = w * 2;
+    f.timecode = tx.timecodeToSend(host_now_ns());
+    sender.send_video(f);
+    while(auto frame = in.dequeue_frame())
+      in.release_frame(frame);
+    next += std::chrono::milliseconds(1000 / fps);
+    std::this_thread::sleep_until(next);
+  }
+  const auto held = rx->source();
+  check(!held.running, "a stopped timeline is received as stopped", held.running);
   check(
-      tx.timecodeToSend(host_now_ns()) == Ndi::TimecodeEndpoint::synthesize,
-      "a stopped timeline stamps nothing", 0);
+      std::abs(held.position - 3614.) < 0.001, "where it stopped", held.position - 3614.);
 
   in.stop();
   return failures ? 1 : 0;
