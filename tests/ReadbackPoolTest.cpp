@@ -22,8 +22,6 @@
 // N = 4 and fails at N = 3 is what turns it into a checked property.
 #include <Ndi/ReadbackPool.hpp>
 
-#include <dlfcn.h>
-
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -46,6 +44,10 @@ static int failures = 0;
   } while(0)
 
 using Ndi::Buf;
+
+// Defined with the pthread_cond_wait hook, in CondWaitHook.cpp.
+extern std::atomic<bool> g_holdInWindow;
+extern std::atomic<bool> g_reachedWindow;
 
 namespace
 {
@@ -575,13 +577,12 @@ void testStress(const char* label, int frames)
 // join() never returns.
 //
 // The window is a handful of instructions wide, so racing for it is unreliable.
-// Instead pthread_cond_wait is interposed: the hook parks the waiter exactly
+// Instead pthread_cond_wait is interposed (CondWaitHook.cpp): the hook parks the
+// waiter exactly
 // there -- predicate already evaluated false, m_mutex held, not yet registered
 // -- while requestStop() runs, then lets it descend. That is the real
 // ReadbackPool code on both sides; only the scheduling is forced.
 // ---------------------------------------------------------------------------
-std::atomic<bool> g_holdInWindow{false};
-std::atomic<bool> g_reachedWindow{false};
 
 /// Runs one shutdown, with the waiter parked in the pre-registration window or
 /// not. Returns true if the waiter came back.
@@ -665,34 +666,6 @@ void testStopWakeup()
       "and the sender thread slept on an already-true predicate, so "
       "OutputNode::stopRendering() and ~OutputNode hang in join() forever");
 }
-}
-
-// The hook. Placed in the executable so it takes precedence over libc for every
-// pthread_cond_wait in the process, including the one std::condition_variable
-// makes from inside libstdc++.
-extern "C" int pthread_cond_wait(pthread_cond_t* c, pthread_mutex_t* m)
-{
-  if(g_holdInWindow.load(std::memory_order_acquire))
-  {
-    g_reachedWindow.store(true, std::memory_order_release);
-    while(g_holdInWindow.load(std::memory_order_acquire))
-      std::this_thread::yield();
-  }
-  using fn_t = int (*)(pthread_cond_t*, pthread_mutex_t*);
-  // Under a sanitizer, go through the sanitizer's own interceptor rather than
-  // straight to libc: RTLD_NEXT would skip it, the sanitizer would never see the
-  // mutex being released, and every later lock of it would be reported as a
-  // double lock.
-  static fn_t real = [] {
-    if(auto* tsan = dlsym(RTLD_DEFAULT, "__interceptor_pthread_cond_wait"))
-      return (fn_t)tsan;
-    return (fn_t)dlsym(RTLD_NEXT, "pthread_cond_wait");
-  }();
-  return real(c, m);
-}
-
-namespace
-{
 }
 
 int main(int argc, char** argv)
