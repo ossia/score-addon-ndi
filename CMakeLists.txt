@@ -129,6 +129,17 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
     target_compile_features(score_addon_ndi_readback_pool_test PRIVATE cxx_std_20)
     find_package(Threads REQUIRED)
     target_link_libraries(score_addon_ndi_readback_pool_test PRIVATE Threads::Threads)
+    if(APPLE)
+      add_library(score_addon_ndi_cond_wait_hook SHARED tests/CondWaitHook.cpp)
+      target_compile_features(score_addon_ndi_cond_wait_hook PRIVATE cxx_std_20)
+      target_link_libraries(score_addon_ndi_readback_pool_test
+        PRIVATE score_addon_ndi_cond_wait_hook)
+      set_target_properties(
+        score_addon_ndi_cond_wait_hook score_addon_ndi_readback_pool_test
+        PROPERTIES SKIP_BUILD_RPATH FALSE)
+    else()
+      target_sources(score_addon_ndi_readback_pool_test PRIVATE tests/CondWaitHook.cpp)
+    endif()
   endif()
 
   # Adversarial inputs to the frame description. Some of the overruns it finds are
@@ -342,6 +353,9 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
     target_link_libraries(score_addon_ndi_async_send_test
       PRIVATE "${NDI_RUNTIME_LIBRARY}")
     target_compile_features(score_addon_ndi_async_send_test PRIVATE cxx_std_20)
+    get_filename_component(_ndi_runtime_dir "${NDI_RUNTIME_LIBRARY}" DIRECTORY)
+    set_target_properties(score_addon_ndi_loopback_test score_addon_ndi_async_send_test
+      PROPERTIES SKIP_BUILD_RPATH FALSE BUILD_RPATH "${_ndi_runtime_dir}")
 
     if(COMMAND add_test)
       add_test(NAME score_addon_ndi_loopback COMMAND score_addon_ndi_loopback_test)

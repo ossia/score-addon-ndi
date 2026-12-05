@@ -30,6 +30,7 @@
 #include <Ndi/VideoFrameFormat.hpp>
 #include <Ndi/WireEncode.hpp>
 
+#include <score/gfx/OpenGL.hpp>
 
 #include <QApplication>
 #include <QTimer>
@@ -572,6 +573,7 @@ int main(int argc, char** argv)
 //
 // None of that is wanted here. What the test needs from Qt is a GUI
 // application so createRenderState() can make a context, and nothing else.
+  score::setupDefaultOpenGLFormat();
   QApplication app(argc, argv);
   // QApplication calls setlocale(LC_ALL, "") on X11, so the C locale set above
   // is undone by the time anything prints: numbers come out with whatever
