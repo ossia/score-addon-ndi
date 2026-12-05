@@ -254,7 +254,7 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
 
   # Sends UYVA and PA16, which nothing else on the network does. Needs only
   # the SDK, so it builds wherever the loopback test does.
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/AlphaSenderProbe.cpp")
+  if(NOT WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/AlphaSenderProbe.cpp")
     add_executable(score_addon_ndi_alpha_sender tests/AlphaSenderProbe.cpp)
     target_include_directories(score_addon_ndi_alpha_sender
       PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/NDI/include")
@@ -264,7 +264,7 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
 
   # A live frame through the real GPU decoder, checked against SMPTE bars.
   # Needs a live source and a QRhi, so it is a tool and not a ctest.
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/LiveDecodeProbe.cpp")
+  if(NOT WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/LiveDecodeProbe.cpp")
     add_executable(score_addon_ndi_live_decode_probe tests/LiveDecodeProbe.cpp)
     target_include_directories(score_addon_ndi_live_decode_probe
       PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/NDI/include")
@@ -276,7 +276,7 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
   # Asks real senders on the network what they actually transmit, and measures
   # the YUV matrix from their pixels rather than believing their metadata. Not a
   # ctest: it needs live sources, so it is a tool run by hand.
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/LiveSourceProbe.cpp")
+  if(NOT WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/LiveSourceProbe.cpp")
     add_executable(score_addon_ndi_live_source_probe tests/LiveSourceProbe.cpp)
     target_include_directories(score_addon_ndi_live_source_probe
       PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/NDI/include")
