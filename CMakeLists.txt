@@ -193,6 +193,9 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
     target_link_libraries(score_addon_ndi_encode_renderer_test
       PRIVATE score_plugin_gfx score_plugin_media ${QT_PREFIX}::Gui)
     target_compile_features(score_addon_ndi_encode_renderer_test PRIVATE cxx_std_20)
+    if(COMMAND enable_minimal_qt_plugins)
+      enable_minimal_qt_plugins(score_addon_ndi_encode_renderer_test 1)
+    endif()
 
     if(COMMAND add_test)
       add_test(NAME score_addon_ndi_encode_renderer
@@ -225,6 +228,9 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
     target_link_libraries(score_addon_ndi_preview_test
       PRIVATE score_addon_ndi Qt6::Widgets)
     target_compile_features(score_addon_ndi_preview_test PRIVATE cxx_std_20)
+    if(COMMAND enable_minimal_qt_plugins)
+      enable_minimal_qt_plugins(score_addon_ndi_preview_test 1)
+    endif()
     if(COMMAND add_test)
       add_test(NAME score_addon_ndi_preview COMMAND score_addon_ndi_preview_test)
       set_tests_properties(score_addon_ndi_preview PROPERTIES
@@ -308,6 +314,9 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
     target_link_libraries(score_addon_ndi_format_sweep_test
       PRIVATE score_plugin_gfx score_plugin_media ${QT_PREFIX}::Gui ${CMAKE_DL_LIBS})
     target_compile_features(score_addon_ndi_format_sweep_test PRIVATE cxx_std_20)
+    if(COMMAND enable_minimal_qt_plugins)
+      enable_minimal_qt_plugins(score_addon_ndi_format_sweep_test 1)
+    endif()
 
     if(COMMAND add_test)
       # Phases 1 and 4 need no runtime; the ctest entry runs those. The SDK
