@@ -47,19 +47,28 @@ __attribute__((used, section("__DATA,__interpose"))) const InterposeTuple interp
     reinterpret_cast<const void*>(&pthread_cond_wait)};
 }
 #else
+namespace
+{
+using cond_wait_fn = int (*)(pthread_cond_t*, pthread_mutex_t*);
+std::atomic<cond_wait_fn> g_realCondWait{nullptr};
+}
+
 extern "C" int pthread_cond_wait(pthread_cond_t* c, pthread_mutex_t* m)
 {
   parkInWindow();
-  using fn_t = int (*)(pthread_cond_t*, pthread_mutex_t*);
-  // Under a sanitizer, go through the sanitizer's own interceptor rather than
-  // straight to libc: RTLD_NEXT would skip it, the sanitizer would never see the
-  // mutex being released, and every later lock of it would be reported as a
-  // double lock.
-  static fn_t real = [] {
+  cond_wait_fn real = g_realCondWait.load(std::memory_order_acquire);
+  if(!real)
+  {
+    // Under a sanitizer, go through the sanitizer's own interceptor rather than
+    // straight to libc: RTLD_NEXT would skip it, the sanitizer would never see the
+    // mutex being released, and every later lock of it would be reported as a
+    // double lock.
     if(auto* tsan = dlsym(RTLD_DEFAULT, "__interceptor_pthread_cond_wait"))
-      return (fn_t)tsan;
-    return (fn_t)dlsym(RTLD_NEXT, "pthread_cond_wait");
-  }();
+      real = (cond_wait_fn)tsan;
+    else
+      real = (cond_wait_fn)dlsym(RTLD_NEXT, "pthread_cond_wait");
+    g_realCondWait.store(real, std::memory_order_release);
+  }
   return real(c, m);
 }
 #endif
