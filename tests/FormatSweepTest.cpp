@@ -27,6 +27,8 @@
 #include <Ndi/VideoFrameFormat.hpp>
 #include <Ndi/WireEncode.hpp>
 
+#include <score/gfx/OpenGL.hpp>
+
 
 #include <QApplication>
 #include <QTimer>
@@ -443,6 +445,39 @@ int rgbError(Rgb a, Rgb b)
 
 namespace
 {
+// How bright the encoded picture is at column x of its first row: red for the
+// BGR formats, luma for the others. -1 when the framestore does not hold it.
+int brightnessAt(const std::string& format, const Encoded& enc, int x)
+{
+  size_t at{};
+  if(format == "RGBA" || format == "RGBX")
+    at = size_t(x) * 4;
+  else if(format == "BGRA" || format == "BGRX")
+    at = size_t(x) * 4 + 2;
+  else if(format == "UYVY" || format == "P216")
+    at = size_t(x) * 2 + 1;
+  else
+    at = size_t(x);
+  return at < enc.framestore.size() ? enc.framestore[at] : -1;
+}
+
+// The bars, or the red field of a narrow picture, are in the framestore: an
+// encoder whose shader did not build leaves a framestore of the right size
+// with nothing in it.
+bool carriesPattern(const std::string& format, const Encoded& enc, int w)
+{
+  const bool rgb = format == "RGBA" || format == "RGBX" || format == "BGRA"
+                   || format == "BGRX";
+  if(!usesBars(w))
+  {
+    const int v = brightnessAt(format, enc, w / 2);
+    return rgb ? v > 200 : (v > 30 && v < 110);
+  }
+  const int white = brightnessAt(format, enc, w / 16);
+  const int black = brightnessAt(format, enc, w - 1 - w / 16);
+  return white > 180 && black >= 0 && black < 60;
+}
+
 struct CaseResult
 {
   std::string format;
@@ -540,6 +575,11 @@ void phase1(RenderState& state)
       check(
           strideOk, format + " stride >= packed row at " + std::to_string(r.w)
                         + "x" + std::to_string(r.h));
+
+      check(
+          carriesPattern(format, enc, r.w),
+          format + " framestore carries the encoded picture at "
+              + std::to_string(r.w) + "x" + std::to_string(r.h));
 
       cr.structural = sizeOk && strideOk;
       g_results.push_back(cr);
@@ -1333,6 +1373,7 @@ int main(int argc, char** argv)
 //
 // None of that is wanted here. What the test needs from Qt is a GUI
 // application so createRenderState() can make a context, and nothing else.
+  score::setupDefaultOpenGLFormat();
   QApplication app(argc, argv);
   // QApplication calls setlocale(LC_ALL, "") on X11, so the C locale set above
   // is undone by the time anything prints: numbers come out with whatever
