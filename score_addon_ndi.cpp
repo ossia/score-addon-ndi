@@ -8,6 +8,9 @@
 #include <Ndi/InputFactory.hpp>
 #include <Ndi/Loader.hpp>
 #include <Ndi/OutputFactory.hpp>
+#if defined(SCORE_ADDON_NDI_SYNC)
+#include <Ndi/SyncFactory.hpp>
+#endif
 
 score_addon_ndi::score_addon_ndi()
 {
@@ -36,7 +39,12 @@ std::vector<score::InterfaceBase*> score_addon_ndi::factories(
 
   return instantiate_factories<
       score::ApplicationContext,
-      FW<Device::ProtocolFactory, Ndi::InputFactory, Ndi::OutputFactory>>(ctx, key);
+      FW<Device::ProtocolFactory, Ndi::InputFactory, Ndi::OutputFactory>
+#if defined(SCORE_ADDON_NDI_SYNC)
+      ,
+      FW<Sync::EndpointFactory, Ndi::SyncFactory>
+#endif
+      >(ctx, key);
 }
 
 #include <score/plugins/PluginInstances.hpp>

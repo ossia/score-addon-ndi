@@ -1,3 +1,4 @@
+#include <Ndi/TimecodeEndpoint.hpp>
 #include <Gfx/GfxApplicationPlugin.hpp>
 #include <Ndi/ReadbackPool.hpp>
 #include <Ndi/WireEncodeRenderer.hpp>
@@ -12,6 +13,11 @@
 #include <score/gfx/OpenGL.hpp>
 
 #include <ossia/network/base/device.hpp>
+#include <ossia/audio/bridged_audio_parameter.hpp>
+#include <ossia/network/generic/generic_node.hpp>
+
+#include <Audio/AudioTick.hpp>
+#include <Audio/EngineFormat.hpp>
 
 #include <QOffscreenSurface>
 
@@ -27,6 +33,7 @@
 
 #include <Ndi/OutputNode.hpp>
 #include <Ndi/OutputSettings.hpp>
+#include <Ndi/AudioFrame.hpp>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -73,6 +80,7 @@ struct OutputNode : score::gfx::OutputNode
   Ndi::ReadbackPool<kBuffers> m_pool;
   const Ndi::Loader& m_ndi;
   Ndi::Sender m_sender;
+  std::shared_ptr<Ndi::TimecodeEndpoint> m_timecode{std::make_shared<Ndi::TimecodeEndpoint>()};
   bool m_hasSender{};
 
   // Async sender thread members
@@ -99,19 +107,116 @@ struct OutputNode : score::gfx::OutputNode
   Configuration configuration() const noexcept override;
 };
 
+//! Sends what the graph writes to the device's audio node, from a thread of
+//! its own, through the video's sender.
+class output_protocol final : public Gfx::gfx_protocol_base
+{
+public:
+  using gfx_protocol_base::gfx_protocol_base;
+  ~output_protocol() { stop_audio(); }
+
+  std::shared_ptr<ossia::audio_bridge> bridge;
+  ossia::bridged_audio_output_parameter* audio{};
+  Ndi::Sender* sender{};
+
+  void post_tick(std::size_t frames) override
+  {
+    if(audio)
+    {
+      audio->bridge().set_writer_rate(
+          Audio::execution_sample_rate.load(std::memory_order_relaxed));
+      audio->post_tick(frames);
+    }
+  }
+
+  void start_execution() override
+  {
+    if(!bridge || !sender || m_thread.joinable())
+      return;
+    m_running = true;
+    m_thread = std::thread{[this] {
+      bridge->reset();
+      while(m_running.load(std::memory_order_acquire))
+        if(!send_available())
+          std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }};
+  }
+
+  void stop_execution() override { stop_audio(); }
+
+  void stop_audio()
+  {
+    m_running = false;
+    if(m_thread.joinable())
+      m_thread.join();
+  }
+
+private:
+  static constexpr int block = 1024;
+
+  bool send_available()
+  {
+    const int n = std::min(bridge->readable_frames(), block);
+    if(n < 64)
+      return false;
+    const int nch = bridge->channels();
+    m_data.resize(std::size_t(nch) * block);
+    float* ptrs[ossia::audio_ring::max_channels];
+    for(int c = 0; c < nch; c++)
+      ptrs[c] = m_data.data() + std::size_t(c) * block;
+    bridge->read(std::span<float* const>(ptrs, nch), n);
+
+    sender->send_audio(Ndi::describeAudioFrame(
+        m_data.data(), nch, n, block, int(bridge->reader_rate())));
+    return true;
+  }
+
+  std::vector<float> m_data;
+  std::thread m_thread;
+  std::atomic_bool m_running{};
+};
+
 class ndi_output_device : public ossia::net::device_base
 {
+  OutputNode* m_node{};
   Gfx::gfx_node_base root;
 
 public:
+  OutputNode* node() const noexcept { return m_node; }
+
   ndi_output_device(
       const Ndi::Loader& ndi, const Ndi::OutputSettings& set,
       std::unique_ptr<ossia::net::protocol_base> proto, std::string name)
       : ossia::net::device_base{std::move(proto)}
       , root{
             *this, *static_cast<Gfx::gfx_protocol_base*>(m_protocol.get()),
-            new OutputNode{ndi, set}, name}
+            m_node = new OutputNode{ndi, set}, name}
   {
+    const int channels = Ndi::outputAudioChannels(set.audioChannels);
+    if(channels > 0)
+    {
+      auto& proto = *static_cast<output_protocol*>(m_protocol.get());
+      const auto fmt = Audio::engineFormat(score::AppContext());
+      proto.bridge = std::make_shared<ossia::audio_bridge>();
+      proto.bridge->prepare(
+          channels, fmt.rate, fmt.rate, fmt.max_block, 1024,
+          {.mode = ossia::audio_bridge_mode::back_pressure, .max_latency_ms = 500.});
+      auto node = std::make_unique<ossia::net::generic_node>("audio", *this, root);
+      auto param = std::make_unique<ossia::bridged_audio_output_parameter>(
+          *node, proto.bridge, fmt.max_block);
+      proto.audio = param.get();
+      proto.sender = &m_node->m_sender;
+      node->set_parameter(std::move(param));
+      root.add_child(std::move(node));
+    }
+  }
+
+  ~ndi_output_device()
+  {
+    auto& proto = *static_cast<output_protocol*>(m_protocol.get());
+    proto.stop_audio();
+    proto.audio = nullptr;
+    proto.sender = nullptr;
   }
 
   const Gfx::gfx_node_base& get_root_node() const override { return root; }
@@ -202,6 +307,7 @@ void OutputNode::senderThreadFunc()
 
     // This call is the synchronising event for the previous frame: the SDK
     // has finished with that buffer and starts reading this one.
+    ndiFrame.timecode = m_timecode->timecodeToSend(ossia::sync::host_now_ns());
     m_sender.send_video_async(ndiFrame);
 
     m_pool.markSent(idx);
@@ -406,6 +512,10 @@ OutputDevice::OutputDevice(
     const Device::DeviceSettings& settings, const score::DocumentContext& ctx)
     : Gfx::GfxOutputDevice{settings, ctx}
 {
+  if(Ndi::outputAudioChannels(
+         settings.deviceSpecificSettings.value<Ndi::OutputSettings>().audioChannels)
+     > 0)
+    m_capas.nodeKinds |= Device::NodeKind::AudioOut;
 }
 
 OutputDevice::~OutputDevice() { }
@@ -432,7 +542,7 @@ bool OutputDevice::reconnect()
     {
       auto set = m_settings.deviceSpecificSettings.value<Ndi::OutputSettings>();
 
-      m_protocol = new Gfx::gfx_protocol_base{plug->exec};
+      m_protocol = new output_protocol{plug->exec};
       m_dev = std::make_unique<ndi_output_device>(
           ndi, set, std::unique_ptr<ossia::net::protocol_base>(m_protocol),
           m_settings.name.toStdString());
@@ -449,5 +559,11 @@ bool OutputDevice::reconnect()
   }
 
   return connected();
+}
+std::shared_ptr<TimecodeEndpoint> OutputDevice::timecode() const noexcept
+{
+  if(auto d = static_cast<ndi_output_device*>(m_dev.get()))
+    return d->node()->m_timecode;
+  return nullptr;
 }
 }

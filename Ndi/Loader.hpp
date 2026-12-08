@@ -93,6 +93,15 @@ struct SCORE_ADDON_NDI_EXPORT Loader
   {
     m_lib->send_send_video_async_v2(sender, &frame);
   }
+  auto send_get_source_name(NDIlib_send_instance_t sender) const noexcept
+  {
+    return m_lib->send_get_source_name(sender);
+  }
+  auto send_send_audio(
+      NDIlib_send_instance_t sender, const NDIlib_audio_frame_v3_t& frame) const noexcept
+  {
+    m_lib->send_send_audio_v3(sender, &frame);
+  }
   /// send_video_async(NULL): one of the SDK's documented synchronising events.
   /// Returns once the SDK has finished with the buffer it was last handed.
   auto send_sync_async(NDIlib_send_instance_t sender) const noexcept
@@ -256,6 +265,10 @@ struct Sender
   ~Sender() { ndi.send_destroy(impl); }
 
   void send_video(NDIlib_video_frame_v2_t& frame) { ndi.send_send_video(impl, frame); }
+  void send_audio(const NDIlib_audio_frame_v3_t& frame)
+  {
+    ndi.send_send_audio(impl, frame);
+  }
   void send_video_async(NDIlib_video_frame_v2_t& frame)
   {
     ndi.send_send_video_async(impl, frame);

@@ -15,12 +15,18 @@ class QComboBox;
 namespace Ndi
 {
 class InputStream;
+class TimecodeEndpoint;
 class InputDevice final : public Gfx::GfxInputDevice
 {
   W_OBJECT(InputDevice)
 public:
-  using GfxInputDevice::GfxInputDevice;
+  InputDevice(const Device::DeviceSettings& settings, const score::DocumentContext& ctx);
   ~InputDevice();
+
+  //! Null while not connected
+  std::shared_ptr<TimecodeEndpoint> timecode() const noexcept;
+  //! The timecode, received for as long as the endpoint is attached
+  std::shared_ptr<TimecodeEndpoint> listenTimecode() noexcept;
 
 private:
   void createPtz();
