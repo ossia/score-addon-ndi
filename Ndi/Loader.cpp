@@ -27,12 +27,20 @@ Loader::Loader()
   std::string ndi_path = NDILIB_LIBRARY_NAME;
 
 #ifdef _WIN32
-  if(ndi_folder)
+  // The same lookup, in UTF-16: getenv and LoadLibraryA work in the ANSI code
+  // page, which cannot spell most non-ASCII folder names.
+  std::wstring ndi_wpath = L"" NDILIB_LIBRARY_NAME;
+  for(const wchar_t* var :
+      {L"" NDILIB_REDIST_FOLDER, L"NDI_RUNTIME_DIR_V6", L"NDI_RUNTIME_DIR_V5"})
   {
-    ndi_path = ndi_folder + "\\"s + NDILIB_LIBRARY_NAME;
+    if(const wchar_t* folder = _wgetenv(var))
+    {
+      ndi_wpath = folder + std::wstring{L"\\" NDILIB_LIBRARY_NAME};
+      break;
+    }
   }
 
-  m_ndi_dll = LoadLibraryA(ndi_path.c_str());
+  m_ndi_dll = LoadLibraryW(ndi_wpath.c_str());
   if(!m_ndi_dll)
   {
     ossia::logger().error(
