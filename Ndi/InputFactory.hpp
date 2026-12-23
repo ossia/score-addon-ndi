@@ -18,6 +18,11 @@
 
 class QLabel;
 class QPushButton;
+class QSpinBox;
+namespace Audio
+{
+class BridgeSettingsWidget;
+}
 class QTimer;
 namespace Gfx
 {
@@ -72,6 +77,8 @@ private:
   QComboBox* m_colorSpace{};
   QComboBox* m_receiveFormat{};
   QComboBox* m_deinterlace{};
+  QSpinBox* m_audioChannels{};
+  Audio::BridgeSettingsWidget* m_audioBuffering{};
   QPushButton* m_refresh{};
   Gfx::CameraPreviewWidget* m_preview{};
   QLabel* m_properties{};

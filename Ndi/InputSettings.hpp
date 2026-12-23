@@ -1,4 +1,5 @@
 #pragma once
+#include <Audio/BridgeSettings.hpp>
 #include <Gfx/SharedInputSettings.hpp>
 
 #include <Video/VideoEnums.hpp>
@@ -124,5 +125,16 @@ struct InputSettings : Gfx::SharedInputSettings
   QString colorSpace;
   QString receiveFormat;
   QString deinterlace;
+  //! Audio channels to receive, empty for the default of 2, "0" for none
+  QString audioChannels;
+  //! Audio::BridgeSettings as text, empty for the defaults
+  Audio::BridgeSettings audioBuffering;
 };
+
+inline int audioChannelsFromString(const QString& s) noexcept
+{
+  bool ok{};
+  const int n = s.toInt(&ok);
+  return ok && n >= 0 ? n : 2;
+}
 }

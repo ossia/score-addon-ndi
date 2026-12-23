@@ -36,7 +36,10 @@ add_library(score_addon_ndi
   Ndi/WireEncode.hpp
   Ndi/WireEncodeRenderer.hpp
   Ndi/VideoFrameFormat.hpp
+  Ndi/AudioFrame.hpp
+  Ndi/TimecodeEndpoint.hpp
 
+  Ndi/TimecodeEndpoint.cpp
   Ndi/InputNode.cpp
   Ndi/InputFactory.cpp
   Ndi/OutputNode.cpp
@@ -49,10 +52,17 @@ add_library(score_addon_ndi
 
 target_include_directories(score_addon_ndi PRIVATE 3rdparty/NDI/include)
 
+# NDI timecode as a sync endpoint
+if(TARGET score_plugin_sync)
+  target_sources(score_addon_ndi PRIVATE Ndi/SyncFactory.hpp Ndi/SyncFactory.cpp)
+  target_link_libraries(score_addon_ndi PUBLIC score_plugin_sync)
+  target_compile_definitions(score_addon_ndi PRIVATE SCORE_ADDON_NDI_SYNC=1)
+endif()
+
 # Link
 target_link_libraries(score_addon_ndi
   PUBLIC
-    score_plugin_engine score_plugin_media score_plugin_gfx
+    score_plugin_engine score_plugin_media score_plugin_gfx score_plugin_audio
     avformat avutil swscale
 )
 
@@ -235,6 +245,34 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
       add_test(NAME score_addon_ndi_preview COMMAND score_addon_ndi_preview_test)
       set_tests_properties(score_addon_ndi_preview PROPERTIES
         SKIP_RETURN_CODE 77 TIMEOUT 300 LABELS "ndi;gui;gpu")
+    endif()
+  endif()
+
+  # Timecode through the real SDK, stamped by our endpoint, read by our stream.
+  add_executable(score_addon_ndi_timecode_loopback_test tests/TimecodeLoopbackTest.cpp)
+  target_include_directories(score_addon_ndi_timecode_loopback_test
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/NDI/include")
+  target_link_libraries(score_addon_ndi_timecode_loopback_test
+    PRIVATE score_addon_ndi ${QT_PREFIX}::Core)
+  target_compile_features(score_addon_ndi_timecode_loopback_test PRIVATE cxx_std_20)
+  if(COMMAND add_test)
+    add_test(NAME score_addon_ndi_timecode_loopback COMMAND score_addon_ndi_timecode_loopback_test)
+    set_tests_properties(score_addon_ndi_timecode_loopback PROPERTIES
+      SKIP_RETURN_CODE 77 TIMEOUT 120 LABELS "ndi")
+  endif()
+
+  # Audio through the real SDK, from our sender into our receiver's bridge.
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/AudioLoopbackTest.cpp")
+    add_executable(score_addon_ndi_audio_loopback_test tests/AudioLoopbackTest.cpp)
+    target_include_directories(score_addon_ndi_audio_loopback_test
+      PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/NDI/include")
+    target_link_libraries(score_addon_ndi_audio_loopback_test
+      PRIVATE score_addon_ndi ${QT_PREFIX}::Core)
+    target_compile_features(score_addon_ndi_audio_loopback_test PRIVATE cxx_std_20)
+    if(COMMAND add_test)
+      add_test(NAME score_addon_ndi_audio_loopback COMMAND score_addon_ndi_audio_loopback_test)
+      set_tests_properties(score_addon_ndi_audio_loopback PROPERTIES
+        SKIP_RETURN_CODE 77 TIMEOUT 120 LABELS "ndi")
     endif()
   endif()
 

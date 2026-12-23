@@ -2,6 +2,7 @@
 #include <Ndi/InputSettings.hpp>
 #include <Ndi/Loader.hpp>
 #include <Ndi/NdiColorSpace.hpp>
+#include <Ndi/TimecodeEndpoint.hpp>
 
 #include <Video/ExternalInput.hpp>
 #include <Video/FrameQueue.hpp>
@@ -12,7 +13,11 @@
 
 #include <verdigris>
 
+#include <ossia/audio/audio_bridge.hpp>
+
 #include <atomic>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -31,6 +36,9 @@ public:
   bool start() noexcept override;
   void stop() noexcept override;
 
+  //! While something listens, frames are received even when nothing executes
+  void listen(bool on) noexcept;
+
   AVFrame* dequeue_frame() noexcept override;
   void release_frame(AVFrame* frame) noexcept override;
 
@@ -38,14 +46,36 @@ public:
 
   Ndi::Receiver& receiver() noexcept { return m_receiver; }
 
+  //! Set before load(): with channels > 0 the stream's audio goes there.
+  void setAudio(
+      int channels, double engine_rate, int engine_max_block,
+      const ossia::audio_bridge_config& conf);
+  const std::shared_ptr<ossia::audio_bridge>& audioBridge() const noexcept
+  {
+    return m_audio;
+  }
+
+  //! The timecode of the video frames received
+  const std::shared_ptr<Ndi::TimecodeEndpoint>& timecode() const noexcept
+  {
+    return m_timecode;
+  }
+
 private:
   void timerEvent(QTimerEvent* t) override;
   void buffer_thread() noexcept;
+  bool run() noexcept;
+  void halt() noexcept;
   AVFrame* read_frame_impl() noexcept;
   std::thread m_thread;
   Video::FrameQueue m_frames;
 
   std::atomic_bool m_running{};
+  std::mutex m_control;
+  int m_listeners{};
+  bool m_executing{};
+  std::shared_ptr<ossia::audio_bridge> m_audio;
+  std::shared_ptr<Ndi::TimecodeEndpoint> m_timecode{std::make_shared<Ndi::TimecodeEndpoint>()};
 
   const Ndi::Loader& m_ndi;
   Ndi::Receiver m_receiver;
