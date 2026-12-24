@@ -30,6 +30,7 @@ add_library(score_addon_ndi
   Ndi/OutputNode.hpp
   Ndi/OutputFactory.hpp
   Ndi/Loader.hpp
+  Ndi/LatestPair.hpp
   Ndi/HxDecoder.hpp
   Ndi/NdiColorSpace.hpp
   Ndi/ReadbackPool.hpp
@@ -158,6 +159,14 @@ if(SCORE_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/PixelFormatTest.c
     endif()
     add_test(NAME score_addon_ndi_frame_description
              COMMAND score_addon_ndi_frame_description_test)
+  endif()
+
+  add_executable(score_addon_ndi_latest_pair_test tests/LatestPairTest.cpp)
+  target_include_directories(score_addon_ndi_latest_pair_test
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_features(score_addon_ndi_latest_pair_test PRIVATE cxx_std_20)
+  if(COMMAND add_test)
+    add_test(NAME score_addon_ndi_latest_pair COMMAND score_addon_ndi_latest_pair_test)
   endif()
 
   # Per-frame cost of the send path. Not a pass/fail test of anything but its own
