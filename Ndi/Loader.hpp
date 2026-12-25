@@ -1,4 +1,6 @@
 #pragma once
+#include <Ndi/LatestPair.hpp>
+
 #include <string>
 #include <string_view>
 
@@ -337,15 +339,25 @@ struct Receiver
   bool has_ptz() const noexcept { return ndi.recv_ptz_is_supported(impl); }
 
   void zoom(float zoom) const noexcept { ndi.recv_ptz_zoom(impl, zoom); }
-  void pan(float pan) noexcept { ndi.recv_ptz_pan_tilt(impl, m_pan = pan, m_tilt); }
-  void tilt(float tilt) noexcept { ndi.recv_ptz_pan_tilt(impl, m_pan, m_tilt = tilt); }
+  void pan(float pan) noexcept
+  {
+    m_pan_tilt.set_first(
+        pan, [this](float p, float t) { ndi.recv_ptz_pan_tilt(impl, p, t); });
+  }
+  void tilt(float tilt) noexcept
+  {
+    m_pan_tilt.set_second(
+        tilt, [this](float p, float t) { ndi.recv_ptz_pan_tilt(impl, p, t); });
+  }
   void pan_speed(float pan) noexcept
   {
-    ndi.recv_ptz_pan_tilt_speed(impl, m_pan_speed = pan, m_tilt_speed);
+    m_speed.set_first(
+        pan, [this](float p, float t) { ndi.recv_ptz_pan_tilt_speed(impl, p, t); });
   }
   void tilt_speed(float tilt) noexcept
   {
-    ndi.recv_ptz_pan_tilt_speed(impl, m_pan_speed, m_tilt_speed = tilt);
+    m_speed.set_second(
+        tilt, [this](float p, float t) { ndi.recv_ptz_pan_tilt_speed(impl, p, t); });
   }
   void store_preset(int p) const noexcept { ndi.recv_ptz_store_preset(impl, p); }
   void recall_preset(int p) const noexcept { ndi.recv_ptz_recall_preset(impl, p, 0.f); }
@@ -373,9 +385,7 @@ struct Receiver
   }
 
 private:
-  float m_pan = 0.;
-  float m_tilt = 0.;
-  float m_pan_speed = 0.;
-  float m_tilt_speed = 0.;
+  LatestPair m_pan_tilt;
+  LatestPair m_speed;
 };
 }
